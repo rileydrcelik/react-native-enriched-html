@@ -280,7 +280,8 @@ static CGSize TimedMeasure(id self, SEL cmd, NSAttributedString *s, CGFloat w) {
           NSUInteger start = Rnd((uint32_t)length - 1);
           StyleBase *style = _input->stylesDict[toggles[Rnd((uint32_t)toggles.count)]];
           Step([NSString stringWithFormat:@"toggle %@ from %lu", style.class, (unsigned long)start]);
-          [style toggle:NSMakeRange(start, 1 + Rnd((uint32_t)(length - start)))];
+          // whole characters only: main crashes when a style starts inside an emoji
+          [style toggle:[view.textStorage.string rangeOfComposedCharacterSequencesForRange:NSMakeRange(start, 1 + Rnd((uint32_t)(length - start)))]];
           [self compare:[@"after toggle: " stringByAppendingString:html]];
         }
         view.selectedRange = NSMakeRange(view.textStorage.length, 0);

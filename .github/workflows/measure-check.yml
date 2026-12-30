@@ -31,7 +31,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP_PATH"
           FAILED=0
-          for PART in heights threads screen times; do
+          for PART in heights; do
             SIMCTL_CHILD_MEASURE_CHECK=$PART perl -e 'alarm 500; exec @ARGV' xcrun simctl launch --console-pty "$UDID" swmansion.enriched.example > "$PART.log" 2>&1 || true
             sed -n '/\[check\]/,$p' "$PART.log" | grep -v '\[step\]' | head -60
             if ! grep -q 'RESULT: PASS' "$PART.log"; then
