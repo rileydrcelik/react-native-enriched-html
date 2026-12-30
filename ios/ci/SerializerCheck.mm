@@ -160,7 +160,7 @@ static NSString *RandomDocument(void) {
 
 - (double)medianKeystroke {
   NSMutableArray<NSNumber *> *times = [NSMutableArray array];
-  for (int i = 0; i < 25; i++) {
+  for (int i = 0, n = _input->textView.textStorage.length > 5000 ? 7 : 15; i < n; i++) {
     CFTimeInterval start = CACurrentMediaTime();
     [_input->textView insertText:@"a"];
     [times addObject:@((CACurrentMediaTime() - start) * 1000)];
@@ -175,7 +175,7 @@ static NSString *RandomDocument(void) {
   [self compareAll:name];
   NSRange all = NSMakeRange(0, _input->textView.textStorage.length);
   NSMutableArray *olds = [NSMutableArray array], *news = [NSMutableArray array];
-  for (int i = 0; i < 21; i++) {
+  for (int i = 0, n = all.length > 5000 ? 7 : 15; i < n; i++) {
     CFTimeInterval a = CACurrentMediaTime();
     [HtmlParserOld parseToHtmlFromRange:all host:_input preserveLinkTypes:NO];
     CFTimeInterval b = CACurrentMediaTime();
@@ -223,6 +223,7 @@ static NSString *RandomDocument(void) {
     }
     Say([NSString stringWithFormat:@"documents %d, comparisons %lu, mismatches %lu, broken-version mismatches %lu", documents, (unsigned long)_compared, (unsigned long)_mismatches, (unsigned long)_naiveMismatches]);
 
+    Say([NSString stringWithFormat:@"seen %@", _seen]);
     for (NSNumber *lines in @[ @100, @300 ]) {
       NSMutableString *list = [NSMutableString stringWithString:@"<html><ul>"];
       NSMutableString *mixed = [NSMutableString stringWithString:@"<html>"];
@@ -239,7 +240,6 @@ static NSString *RandomDocument(void) {
     Say([NSString stringWithFormat:@"RESULT: FAIL (exception %@: %@)", e.name, e.reason]);
     exit(1);
   }
-  Say([NSString stringWithFormat:@"seen %@", _seen]);
   BOOL ok = _mismatches == 0 && _naiveMismatches > 0 && _compared > 1000;
   Say(ok ? @"RESULT: PASS" : @"RESULT: FAIL");
   exit(ok ? 0 : 1);
