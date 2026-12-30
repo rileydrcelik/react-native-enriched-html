@@ -92,6 +92,8 @@ static HeightIMP realHeight;
 static SnapshotIMP branchMeasure;
 static std::atomic<int> mainRuns{0}, otherRuns{0}, calls{0}, running{0};
 static std::atomic<bool> baseline{false};
+// goes to stderr, only shown when the app dies
+static void Step(NSString *line) { fprintf(stderr, "[step] %s\n", line.UTF8String); }
 static double mainMs = 0; // main thread only
 
 static CGFloat CountedHeight(id self, SEL cmd, NSAttributedString *s, CGFloat w, NSUInteger n, NSLineBreakMode m) {
@@ -234,6 +236,7 @@ static CGSize TimedMeasure(id self, SEL cmd, NSAttributedString *s, CGFloat w) {
 }
 
 - (double)keys:(NSString *)name baseline:(BOOL)old count:(int)count {
+  Step(name);
   baseline = old;
   [self settle];
   NSMutableArray<NSNumber *> *times = [NSMutableArray array];
@@ -257,26 +260,34 @@ static CGSize TimedMeasure(id self, SEL cmd, NSAttributedString *s, CGFloat w) {
   branchMeasure = (SnapshotIMP)method_setImplementation(measure, (IMP)TimedMeasure);
 
   BOOL ok = YES;
+  NSString *part = @(getenv("MEASURE_CHECK"));
+  Say([@"part " stringByAppendingString:part]);
   @try {
+    if ([part isEqualToString:@"heights"]) {
     NSArray *toggles = @[ @(Bold), @(Italic), @(InlineCode), @(UnorderedList), @(OrderedList), @(H1), @(H2), @(BlockQuote), @(CodeBlock) ];
     CFTimeInterval began = CACurrentMediaTime();
     int documents = 0;
     for (; documents < 400 && CACurrentMediaTime() - began < 60; documents++) {
       @autoreleasepool {
         NSString *html = RandomDocument();
+        Step([NSString stringWithFormat:@"document %d: %@", documents, html]);
         [self load:html];
+        Step(@"loaded");
         [self compare:html];
         UITextView *view = _input->textView;
         NSUInteger length = view.textStorage.length;
         if (length > 2) {
           NSUInteger start = Rnd((uint32_t)length - 1);
           StyleBase *style = _input->stylesDict[toggles[Rnd((uint32_t)toggles.count)]];
+          Step([NSString stringWithFormat:@"toggle %@ from %lu", style.class, (unsigned long)start]);
           [style toggle:NSMakeRange(start, 1 + Rnd((uint32_t)(length - start)))];
           [self compare:[@"after toggle: " stringByAppendingString:html]];
         }
         view.selectedRange = NSMakeRange(view.textStorage.length, 0);
+        Step(@"insert");
         [view insertText:Rnd(2) ? @"\n" : @"some more text that is long enough to wrap onto another line"];
         [self compare:[@"after typing: " stringByAppendingString:html]];
+        Step(@"delete");
         [view deleteBackward];
         [self compare:[@"after delete: " stringByAppendingString:html]];
       }
@@ -293,10 +304,12 @@ static CGSize TimedMeasure(id self, SEL cmd, NSAttributedString *s, CGFloat w) {
     Say([NSString stringWithFormat:@"documents %d, heights compared %lu, mismatches %lu, stale heights would have been wrong %lu times", documents, (unsigned long)_compared, (unsigned long)_mismatches, (unsigned long)_staleWouldDiffer]);
     ok = _mismatches == 0 && _staleWouldDiffer > 50 && _compared > 500;
 
+    } else if ([part isEqualToString:@"threads"]) {
     BOOL together = [self concurrent];
     Say([NSString stringWithFormat:@"8 threads at once: %@", together ? @"one measurement, same height" : @"FAILED"]);
     ok = ok && together;
 
+    } else if ([part isEqualToString:@"screen"]) {
     NSMutableArray *sample = [NSMutableArray array];
     for (int i = 0; i < 30; i++) [sample addObject:RandomDocument()];
     baseline = true;
@@ -306,6 +319,7 @@ static CGSize TimedMeasure(id self, SEL cmd, NSAttributedString *s, CGFloat w) {
     Say([NSString stringWithFormat:@"on screen after settling, 30 documents: main %d wrong, branch %d wrong", oldWrong, newWrong]);
     ok = ok && newWrong <= oldWrong;
 
+    } else {
     // onChangeHtml is a separate cost, so it is left out of these
     _input->blockHtmlEmitting = YES;
     [_input->textView becomeFirstResponder];
@@ -328,6 +342,7 @@ static CGSize TimedMeasure(id self, SEL cmd, NSAttributedString *s, CGFloat w) {
         double b2 = [self keys:name baseline:NO count:10];
         ok = ok && b1 + b2 < m1 + m2;
       }
+    }
     }
   } @catch (NSException *e) {
     Say([NSString stringWithFormat:@"RESULT: FAIL (exception %@: %@)", e.name, e.reason]);

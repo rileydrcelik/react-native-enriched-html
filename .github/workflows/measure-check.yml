@@ -30,6 +30,19 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r in sorted(d,reverse=True) if 'iOS' in r for x in d[r] if x['name'].startswith('iPhone')))")
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP_PATH"
-          SIMCTL_CHILD_MEASURE_CHECK=1 perl -e 'alarm 1200; exec @ARGV' xcrun simctl launch --console-pty "$UDID" swmansion.enriched.example > check.log 2>&1 || true
-          sed -n '/\[check\]/,$p' check.log | head -200
-          grep -q 'RESULT: PASS' check.log || { tail -60 check.log; exit 1; }
+          FAILED=0
+          for PART in heights threads screen times; do
+            SIMCTL_CHILD_MEASURE_CHECK=$PART perl -e 'alarm 500; exec @ARGV' xcrun simctl launch --console-pty "$UDID" swmansion.enriched.example > "$PART.log" 2>&1 || true
+            sed -n '/\[check\]/,$p' "$PART.log" | grep -v '\[step\]' | head -60
+            if ! grep -q 'RESULT: PASS' "$PART.log"; then
+              FAILED=1
+              echo "[check] $PART did not pass, last steps:"
+              tail -25 "$PART.log" | cut -c1-1500 | sed 's/^/[check]   /'
+              sleep 15
+              xcrun simctl terminate "$UDID" swmansion.enriched.example 2>/dev/null || true
+            fi
+          done
+          for REPORT in $(ls -t ~/Library/Logs/DiagnosticReports/EnrichedTextInputExample*.ips 2>/dev/null | head -3); do
+            python3 ios/ci/crash.py "$REPORT"
+          done
+          exit $FAILED
